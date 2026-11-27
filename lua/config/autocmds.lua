@@ -18,6 +18,11 @@
 --   end,
 -- })
 
+-- 自动保存防抖:TextChanged 高频触发,立即写盘会连带 LSP didSave/gitsigns 刷新,
+-- 用 1 秒空闲定时器合并连续改动;InsertLeave 仍立即保存
+local AUTOSAVE_DEBOUNCE_MS = 1000
+
+---@nodoc
 local function save()
   local buf = vim.api.nvim_get_current_buf()
 
@@ -26,13 +31,43 @@ local function save()
   end)
 end
 
+---@type uv_timer_t|nil
+local autosave_timer
+
+---@nodoc
+local function save_debounced()
+  if autosave_timer then
+    autosave_timer:stop()
+  else
+    autosave_timer = assert((vim.uv or vim.loop).new_timer())
+  end
+
+  autosave_timer:start(AUTOSAVE_DEBOUNCE_MS, 0, vim.schedule_wrap(function()
+    if not autosave_timer then
+      return
+    end
+    autosave_timer:stop()
+    autosave_timer:close()
+    autosave_timer = nil
+    save()
+  end))
+end
+
 vim.api.nvim_create_augroup("AutoSave", {
   clear = true,
 })
 
-vim.api.nvim_create_autocmd({ "InsertLeave", "TextChanged" }, {
+vim.api.nvim_create_autocmd("InsertLeave", {
   callback = function()
     save()
+  end,
+  pattern = "*",
+  group = "AutoSave",
+})
+
+vim.api.nvim_create_autocmd("TextChanged", {
+  callback = function()
+    save_debounced()
   end,
   pattern = "*",
   group = "AutoSave",
@@ -41,7 +76,10 @@ vim.api.nvim_create_autocmd({ "InsertLeave", "TextChanged" }, {
 -- 外部修改文件后自动 reload
 vim.api.nvim_create_augroup("AutoRead", { clear = true })
 
-vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "CursorHoldI" }, {
+-- 注意: 不要把 CursorHold/CursorHoldI 加进来 —— updatetime 只有 300ms,
+-- 插入模式每次停顿都会跑 checktime(stat 全部 buffer),是打字顿挫的常见来源。
+-- BufEnter + FocusGained 已足够覆盖绝大多数外部修改场景。
+vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter" }, {
   group = "AutoRead",
   pattern = "*",
   command = "checktime", -- 检查并读入外部改动(配合 autoread 生效)
