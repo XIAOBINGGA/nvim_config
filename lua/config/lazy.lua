@@ -17,7 +17,8 @@ vim.opt.rtp:prepend(lazypath)
 
 require("lazy").setup({
   spec = {
-    -- 在这里添加插件，或按目录自动加载：{ import = "plugins" }
+    -- 按目录自动加载 lua/plugins/ 下的插件配置
+    { import = "plugins" },
   },
   defaults = {
     lazy = true,
@@ -30,6 +31,10 @@ require("lazy").setup({
   },
   rocks = {
     enabled = false,
+  },
+  git = {
+    url_format = "git@github.com:%s.git",
+    timeout = 600, -- 克隆超时 10 分钟
   },
   performance = {
     rtp = {
