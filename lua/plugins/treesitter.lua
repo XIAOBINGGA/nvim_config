@@ -24,7 +24,6 @@ return {
     require("nvim-treesitter").install(parsers)
 
     -- 已安装 parser 的文件类型启用高亮
-    local installed = require("nvim-treesitter")
     vim.api.nvim_create_autocmd("FileType", {
       pattern = {
         "lua", "vim", "vimdoc",
@@ -34,8 +33,8 @@ return {
       },
       callback = function(args)
         local lang = vim.treesitter.language.get_lang(args.match)
-        if lang and installed.is_installed(lang) then
-          vim.treesitter.start(args.buf, lang)
+        if lang then
+          pcall(vim.treesitter.start, args.buf, lang)
         end
       end,
     })
